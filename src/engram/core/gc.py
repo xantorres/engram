@@ -60,6 +60,7 @@ class GarbageCollector:
             if options.migrate:
                 report["migrate"] = self.store.backfill_projects(dry_run=dry)
                 report["supersede_links"] = self.store.backfill_supersede_links(dry_run=dry)
+                report["decay"] = self.store.extend_legacy_decay(dry_run=dry)
             if options.rejected:
                 report["rejected"] = self.store.archive_rejected(dry_run=dry)
             if options.stale:

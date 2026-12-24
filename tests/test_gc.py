@@ -181,3 +181,22 @@ def test_gc_recovers_a_supersede_link_from_its_envelope(tmp_path):
     assert recovered.superseded_by == "mem-9999"
     assert recovered.superseded_reason == "reported gone"
     assert recovered.superseded_at is not None
+
+
+def test_gc_migrate_moves_the_old_default_horizon_to_the_current_one(tmp_path):
+    from engram.core.schema import Memory, Status
+
+    store = MarkdownStore(tmp_path)
+    legacy = store.add(Memory(fact="prefers pnpm", status=Status.promoted, decay="180d"))
+    chosen = store.add(Memory(fact="visa expires soon", status=Status.promoted, decay="30d"))
+    collector = GarbageCollector(store, GcConfig())
+
+    preview = collector.run(GcOptions(migrate=True), apply=False)
+    assert preview["decay"]["updated"] == [legacy.id]
+    assert store.get(legacy.id).decay == "180d"
+
+    report = collector.run(GcOptions(migrate=True), apply=True)
+    assert report["decay"]["updated"] == [legacy.id]
+    assert store.get(legacy.id).decay == "2y"
+    assert store.get(chosen.id).decay == "30d"
+    assert collector.run(GcOptions(migrate=True), apply=True)["decay"]["count"] == 0

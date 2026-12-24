@@ -24,7 +24,13 @@ from pydantic import ValidationError
 from engram.core import atomic, dedup
 from engram.core.freshness import is_stale, parse_decay
 from engram.core.locking import store_lock
-from engram.core.schema import SCHEMA_VERSION, Memory, Status
+from engram.core.schema import (
+    DEFAULT_DECAY,
+    LEGACY_DEFAULT_DECAY,
+    SCHEMA_VERSION,
+    Memory,
+    Status,
+)
 from engram.core.text import render_safe
 
 _FRONTMATTER = re.compile(r"^---\n(.*?)\n---\n?(.*)$", re.DOTALL)
@@ -411,6 +417,26 @@ class MarkdownStore(Store):
                 new.append(memory)
             if updated and not dry_run:
                 self._save(new)
+            return {"updated": updated, "count": len(updated)}
+
+    def extend_legacy_decay(self, *, dry_run: bool = False) -> dict:
+        """Move facts still on the old default horizon to the current one.
+
+        Idempotent: a horizon someone chose is never the old default, so only
+        untouched facts move. Archives nothing.
+        """
+        with store_lock(self.root):
+            memories = self._load()
+            updated = [m.id for m in memories if m.decay == LEGACY_DEFAULT_DECAY]
+            if updated and not dry_run:
+                self._save(
+                    [
+                        m.model_copy(update={"decay": DEFAULT_DECAY})
+                        if m.decay == LEGACY_DEFAULT_DECAY
+                        else m
+                        for m in memories
+                    ]
+                )
             return {"updated": updated, "count": len(updated)}
 
     def reconcile_queue(self, *, dry_run: bool = False) -> dict:

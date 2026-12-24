@@ -31,3 +31,9 @@ def test_is_stale_uses_last_verified():
 def test_is_stale_falls_back_to_learned_at():
     m = Memory(fact="x", decay="30d", learned_at=dt.date(2026, 1, 1))
     assert is_stale(m, today=dt.date(2026, 6, 1)) is True
+
+
+def test_a_fact_on_the_default_horizon_outlives_half_a_year():
+    m = Memory(fact="x", learned_at=dt.date(2026, 1, 1))
+    assert is_stale(m, today=dt.date(2026, 7, 15)) is False
+    assert is_stale(m, today=dt.date(2028, 1, 2)) is True

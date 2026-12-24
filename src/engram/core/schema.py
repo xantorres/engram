@@ -50,6 +50,10 @@ def _today() -> dt.date:
     return dt.date.today()
 
 
+DEFAULT_DECAY = "2y"
+LEGACY_DEFAULT_DECAY = "180d"
+
+
 class Memory(BaseModel):
     id: str = ""
     fact: str
@@ -59,7 +63,7 @@ class Memory(BaseModel):
     learned_by: LearnedBy = LearnedBy.manual
     learned_at: dt.date = Field(default_factory=_today)
     last_verified: dt.date | None = None
-    decay: str = "180d"
+    decay: str = DEFAULT_DECAY
     status: Status = Status.pending
     risk_tier: int = Field(default=1, ge=1, le=3)
     dest: str | None = None
