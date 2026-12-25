@@ -4,6 +4,7 @@ import stat
 import subprocess
 import sys
 
+from click import unstyle
 from typer.testing import CliRunner
 
 from engram.cli.main import app
@@ -232,7 +233,7 @@ def test_gc_horizon_flag_beside_another_step_is_refused_before_anything_is_writt
     result = runner.invoke(app, ["gc", "--apply", "--horizon", "--stale"])
 
     assert result.exit_code != 0
-    assert "--horizon" in result.output
+    assert "--horizon" in unstyle(result.output)
     assert MarkdownStore(store_dir).get(mem.id).decay == "180d"
 
 
