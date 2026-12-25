@@ -433,11 +433,12 @@ def gc(
 
     --horizon is a one-off outside the sweep: it moves facts on the old 180d default
     to 2y and returns to recall the ones only that default had hidden. One in
-    dispute with a promoted fact or another one coming back stays out, listed under
-    ``held``, on its old horizon: the next stale sweep archives it. The check is
-    lexical. Run this alone and read the list before any sweep.
+    dispute with a promoted fact or another one coming back, or filed as superseded,
+    stays out, listed under ``held``, on its old horizon: a stale sweep archives it
+    once that horizon and the grace period have passed. The check is lexical. It
+    takes no other step flag: apply it, read the list, then sweep.
     """
-    from engram.core.gc import GarbageCollector, GcOptions
+    from engram.core.gc import GarbageCollector, GcOptions, IncompatibleSteps
 
     config = load_config()
     store = _store_for(config)
@@ -446,7 +447,10 @@ def gc(
         migrate=migrate,
         horizon=horizon,
     ).resolved()
-    report = GarbageCollector(store, config.gc).run(options, apply=do_apply)
+    try:
+        report = GarbageCollector(store, config.gc).run(options, apply=do_apply)
+    except IncompatibleSteps as e:
+        raise typer.BadParameter(str(e)) from e
     mode = "applied" if do_apply else "dry-run"
     typer.echo(f"[{mode}] gc")
     for step, result in report.items():

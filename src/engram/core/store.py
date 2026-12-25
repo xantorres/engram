@@ -343,21 +343,16 @@ class MarkdownStore(Store):
         today: dt.date | None = None,
         grace_days: int,
         dry_run: bool = False,
-        after_horizon: bool = False,
-        contested: Contested | None = None,
     ) -> dict:
         """Write ``stale`` status to promoted facts past decay, then archive the long-dead.
 
         A fact stale beyond its decay horizon plus ``grace_days`` is moved to the
         archive; one that just turned stale only gets its status written so it
         drops out of recall but stays recoverable in the live registry.
-        ``after_horizon`` lets a dry run judge facts as the horizon step leaves them.
         """
         today = today or dt.date.today()
         with store_lock(self.root):
             memories = self._load()
-            if after_horizon:
-                memories, _ = self._off_legacy_defaults(memories, today, contested)
             marked_stale: list[str] = []
             keep: list[Memory] = []
             move: list[Memory] = []

@@ -222,6 +222,20 @@ def test_gc_horizon_flag_moves_the_old_default(tmp_path, monkeypatch):
     assert MarkdownStore(store_dir).get(mem.id).decay == "2y"
 
 
+def test_gc_horizon_flag_beside_another_step_is_refused_before_anything_is_written(
+    tmp_path, monkeypatch
+):
+    store_dir = tmp_path / "store"
+    monkeypatch.setenv("ENGRAM_STORE", str(store_dir))
+    mem = MarkdownStore(store_dir).add(Memory(fact="uses uv here", decay="180d"))
+
+    result = runner.invoke(app, ["gc", "--apply", "--horizon", "--stale"])
+
+    assert result.exit_code != 0
+    assert "--horizon" in result.output
+    assert MarkdownStore(store_dir).get(mem.id).decay == "180d"
+
+
 def test_doctor_fix_archives_long_dead_stale(tmp_path, monkeypatch):
     store_dir = tmp_path / "store"
     monkeypatch.setenv("ENGRAM_STORE", str(store_dir))

@@ -18,6 +18,10 @@ from engram.core.locking import store_lock
 from engram.core.store import MarkdownStore
 
 
+class IncompatibleSteps(ValueError):
+    """The selected steps cannot share one run."""
+
+
 @dataclass
 class GcOptions:
     bak: bool = False
@@ -29,6 +33,13 @@ class GcOptions:
     migrate: bool = False
     # One-off, never part of a full sweep: it would rewrite a horizon set by hand.
     horizon: bool = False
+
+    def check(self) -> None:
+        # A later step reads what the horizon step wrote, which a dry run never writes.
+        if self.horizon and self != GcOptions(horizon=True):
+            raise IncompatibleSteps(
+                "--horizon runs alone: apply it, read what it held, then run the other steps"
+            )
 
     def any(self) -> bool:
         return any(
@@ -64,6 +75,7 @@ class GarbageCollector:
         The whole sweep runs under one ``store_lock`` so it is serialized against a
         concurrent harvest; the reentrant lock lets the inner store methods re-enter.
         """
+        options.check()
         dry = not apply
         report: dict[str, dict] = {}
         with store_lock(self.store.root):
@@ -79,10 +91,7 @@ class GarbageCollector:
                 report["rejected"] = self.store.archive_rejected(dry_run=dry)
             if options.stale:
                 report["stale"] = self.store.mark_and_archive_stale(
-                    grace_days=self.config.stale_grace_days,
-                    dry_run=dry,
-                    after_horizon=options.horizon and dry,
-                    contested=supersede.contested,
+                    grace_days=self.config.stale_grace_days, dry_run=dry
                 )
             if options.dedup:
                 report["dedup"] = self.store.dedup_promoted(dry_run=dry)

@@ -1,6 +1,8 @@
 import os
 import time
 
+import pytest
+
 from engram.config import GcConfig
 from engram.core.gc import GarbageCollector, GcOptions
 from engram.core.store import MarkdownStore
@@ -247,17 +249,38 @@ def test_gc_horizon_returns_facts_only_the_old_default_had_hidden(tmp_path):
     assert store.get(retired.id).status == Status.rejected
 
 
-def test_a_dry_run_of_horizon_with_stale_previews_what_apply_does(tmp_path):
+_OTHER_STEPS = ("stale", "dedup", "queue", "rejected", "migrate", "bak", "audit")
+
+
+@pytest.mark.parametrize("other", _OTHER_STEPS)
+@pytest.mark.parametrize("apply", [False, True])
+def test_gc_horizon_refuses_to_run_beside_another_step(tmp_path, other, apply):
+    """A later step would read a store the dry run never wrote, so the two diverge."""
+    from engram.core.gc import IncompatibleSteps
+    from engram.core.schema import Status
+
+    store = MarkdownStore(tmp_path)
+    hidden = store.add(_aged("uses a tiling wm", 300, status=Status.stale, decay="180d"))
+    options = GcOptions(horizon=True, **{other: True})
+
+    with pytest.raises(IncompatibleSteps):
+        GarbageCollector(store, GcConfig()).run(options, apply=apply)
+
+    assert store.get(hidden.id).status == Status.stale
+    assert store.get(hidden.id).decay == "180d"
+
+
+def test_a_stale_sweep_after_the_horizon_step_marks_what_the_new_horizon_still_expires(tmp_path):
     from engram.core.schema import Status
 
     store = MarkdownStore(tmp_path)
     store.add(_aged("prefers pnpm", 300, status=Status.promoted, decay="180d"))
     gone = store.add(_aged("used an old laptop", 900, status=Status.promoted, decay="180d"))
     collector = GarbageCollector(store, GcConfig())
-    options = GcOptions(horizon=True, stale=True)
+    collector.run(GcOptions(horizon=True), apply=True)
 
-    preview = collector.run(options, apply=False)
-    applied = collector.run(options, apply=True)
+    preview = collector.run(GcOptions(stale=True), apply=False)
+    applied = collector.run(GcOptions(stale=True), apply=True)
 
     assert preview["stale"]["marked_stale"] == [gone.id]
     assert applied["stale"]["marked_stale"] == [gone.id]
@@ -324,7 +347,7 @@ def test_gc_horizon_holds_back_a_fact_filed_as_superseded(tmp_path):
     assert store.queue_get(retired.id) is not None
 
 
-def test_a_dry_run_of_horizon_with_stale_previews_a_held_fact_as_apply_leaves_it(tmp_path):
+def test_a_stale_sweep_after_the_horizon_step_archives_a_held_fact(tmp_path):
     from engram.core.schema import Kind, Memory, Status
 
     store = MarkdownStore(tmp_path)
@@ -333,10 +356,10 @@ def test_a_dry_run_of_horizon_with_stale_previews_a_held_fact_as_apply_leaves_it
     )
     store.add(Memory(fact=_NEW_PRIMARY, status=Status.promoted, kind=Kind.tooling))
     collector = GarbageCollector(store, GcConfig())
-    options = GcOptions(horizon=True, stale=True)
+    assert collector.run(GcOptions(horizon=True), apply=True)["decay"]["held"] == [disputed.id]
 
-    preview = collector.run(options, apply=False)
-    applied = collector.run(options, apply=True)
+    preview = collector.run(GcOptions(stale=True), apply=False)
+    applied = collector.run(GcOptions(stale=True), apply=True)
 
     assert preview["stale"]["archived"] == [disputed.id]
     assert applied["stale"]["archived"] == [disputed.id]
@@ -410,9 +433,14 @@ def test_gc_horizon_leaves_unread_the_horizon_of_a_fact_it_does_not_move(tmp_pat
     from engram.core.schema import Status
 
     store = MarkdownStore(tmp_path)
-    store.add(_aged("prefers pnpm", 10, status=Status.promoted, decay="never"))
+    odd = store.add(_aged("prefers pnpm", 10, status=Status.promoted, decay="never"))
     hidden = store.add(_aged("uses a tiling wm", 300, status=Status.stale, decay="180d"))
+    collector = GarbageCollector(store, GcConfig())
 
-    report = GarbageCollector(store, GcConfig()).run(GcOptions(horizon=True), apply=True)
+    preview = collector.run(GcOptions(horizon=True), apply=False)
+    report = collector.run(GcOptions(horizon=True), apply=True)
 
+    assert preview["decay"]["restored"] == [hidden.id]
     assert report["decay"]["restored"] == [hidden.id]
+    assert store.get(odd.id).decay == "never"
+    assert store.get(odd.id).status == Status.promoted
