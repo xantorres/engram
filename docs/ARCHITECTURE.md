@@ -39,7 +39,13 @@ capture/ extract/ <- active remember + transcript harvest; pluggable extractor L
   narrow signals: a diverging value, two facts claiming one exclusive role, and
   an explicit removal ("uninstalled", "no longer"). Each is read against the
   clause that makes the claim and needs a shared *subject*, not a shared frame
-  word. Capture only ever proposes — promotion applies — and a single fact may
+  word. A removal is read inside its own sentence: in a relative clause ("a
+  host that no longer exists") it speaks only for the noun phrase that clause
+  describes, and one that leaves its subject unnamed ("it was removed") takes
+  it from the words just before. Quoted as code (`@deprecated`) it names a tag
+  and reports nothing gone. Where wording cannot settle what is gone, the
+  older fact stands.
+  Capture only ever proposes — promotion applies — and a single fact may
   retire at most `MAX_SUPERSEDES` others; anything larger is held back for
   `health.doctor` to report. Every retirement records its superseder, when and
   why, which is what `review.restore()` reverses.

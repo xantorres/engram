@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import datetime as dt
 
+import pytest
+
 from engram.capture.active import remember, stage
 from engram.core import supersede
 from engram.core.freshness import effective_confidence
@@ -141,6 +143,16 @@ def test_two_preferences_need_a_shared_subject_to_claim_one_role():
     )
 
 
+def test_an_exclusive_claim_said_of_it_reaches_the_sentence_before():
+    assert (
+        supersede.contradicts(
+            "The user adopted codebase-memory to index repositories. It is the sole layer now.",
+            "Codegraph is the primary tool the user runs to index repositories.",
+        )
+        is not None
+    )
+
+
 def test_a_shared_subject_without_exclusivity_does_not_contradict():
     assert (
         supersede.contradicts(
@@ -149,6 +161,476 @@ def test_a_shared_subject_without_exclusivity_does_not_contradict():
         )
         is None
     )
+
+
+# Stand-ins for three reviewed facts that each matched a dozen unrelated ones.
+# Every one mentions a removal, and none of the facts below is what was removed.
+PROXY_GONE = (
+    "Launching the standalone `globex` CLI from a cron job inherits Globex Desktop "
+    "settings that point auth at a proxy that no longer exists, causing a 401."
+)
+TAG_CONVENTION = (
+    "The user follows a convention of marking old helpers with the JSDoc "
+    "@deprecated tag for deprecating helpers without runtime warnings."
+)
+SKILL_GONE = (
+    "The user has custom skills including notekeeper. The tablefmt skill was "
+    "removed on 2026-03-02 and is no longer installed."
+)
+TABLEFMT_IN_USE = "The user formats tables with the tablefmt skill."
+
+
+def test_a_removal_is_about_the_words_beside_it_not_a_name_earlier_in_the_sentence():
+    """What no longer exists is the proxy; the vendor is only where the story starts."""
+    for bystander in (
+        "The user prefers Globex Turbo 4 or Globex Mini 4 over Globex Turbo 3.",
+        "User prefers Globex Mini 4 for day-to-day documentation and miscellaneous tasks.",
+        "User prefers Globex Turbo 4 for deep reasoning tasks involving math or legal precision.",
+    ):
+        assert supersede.contradicts(PROXY_GONE, bystander) is None, bystander
+
+
+def test_a_removal_in_a_relative_clause_still_retires_what_the_clause_describes():
+    assert (
+        supersede.contradicts(
+            "The cron job posts to a staging gateway that no longer exists.",
+            "Deploys go through the staging gateway.",
+        )
+        is not None
+    )
+
+
+def test_a_signal_quoted_as_code_names_a_tag_and_reports_nothing_gone():
+    for bystander in (
+        "Wants a hands-off workflow where routine notes file themselves without manual steps.",
+        "User follows YAGNI principles.",
+        "User prefers routine notes to be appended without manual review.",
+        "The user follows a staged rollout for schema changes, one table per stage.",
+        "The user follows the principle of small reversible changes.",
+        "User is frustrated with sync tools that overwrite manual edits without checking recency.",
+        "The user documents naming conventions for helpers in the README.",
+    ):
+        assert supersede.contradicts(TAG_CONVENTION, bystander) is None, bystander
+
+
+def test_a_backticked_signal_is_a_name_too():
+    assert (
+        supersede.contradicts(
+            "Mark old endpoints with `deprecated` in the gateway schema.",
+            "The gateway schema lists every endpoint the service exposes.",
+        )
+        is None
+    )
+
+
+def test_a_plain_deprecation_still_retires_what_it_names():
+    assert supersede.contradicts("The tablefmt skill is deprecated.", TABLEFMT_IN_USE) is not None
+
+
+def test_the_state_a_thing_is_no_longer_in_is_not_the_thing():
+    """ "No longer installed" is about one skill, not about everything installed."""
+    for bystander in (
+        "The user has the acme CLI installed at /Users/alice/bin/acme.",
+        "User's pathfinder CLI is installed at ~/.local/bin/pathfinder.",
+        "User uses an extension named `quietmode` installed via the marketplace.",
+    ):
+        assert supersede.contradicts(SKILL_GONE, bystander) is None, bystander
+
+
+def test_a_removal_stops_at_the_end_of_its_sentence():
+    for bystander in (
+        "The user reviews notekeeper suggestions every morning.",
+        "The user keeps custom shell functions in a dotfiles repo.",
+    ):
+        assert supersede.contradicts(SKILL_GONE, bystander) is None, bystander
+
+
+def test_a_removal_in_a_later_sentence_still_retires_what_it_names():
+    assert supersede.contradicts(SKILL_GONE, TABLEFMT_IN_USE) is not None
+
+
+def test_a_removal_retires_what_follows_it_as_well_as_what_precedes_it():
+    for report in (
+        "The user no longer uses tablefmt for reports.",
+        "The user uninstalled the tablefmt skill last week.",
+        "The `tablefmt` skill was removed.",
+    ):
+        assert supersede.contradicts(report, TABLEFMT_IN_USE) is not None, report
+
+
+def test_what_a_thing_no_longer_is_can_be_the_subject():
+    for report, standing in (
+        (
+            "The user is no longer vegetarian.",
+            "The user is a strict vegetarian and cooks at home.",
+        ),
+        ("There is no longer tablefmt on this machine.", TABLEFMT_IN_USE),
+    ):
+        assert supersede.contradicts(report, standing) is not None, report
+
+
+def test_a_removal_reaches_its_subject_across_a_long_modifier():
+    for report in (
+        "The tablefmt skill the user installed last spring for report formatting was removed.",
+        "The user removed the old unused legacy global tablefmt skill.",
+        "Tablefmt was the formatter for every weekly report but is gone.",
+    ):
+        assert supersede.contradicts(report, TABLEFMT_IN_USE) is not None, report
+
+
+def test_a_removal_said_of_it_reaches_the_sentence_before():
+    for report in (
+        "The user tried tablefmt. It was removed in March.",
+        "The user had a tablefmt skill. It is no longer installed.",
+    ):
+        assert supersede.contradicts(report, TABLEFMT_IN_USE) is not None, report
+
+
+def test_an_abbreviation_does_not_end_the_sentence():
+    assert (
+        supersede.contradicts("Tablefmt by Globex Inc. was removed.", TABLEFMT_IN_USE)
+        is not None
+    )
+
+
+def test_a_removal_that_someone_reports_is_still_about_what_they_name():
+    """ "that" opens a reported clause here, not a description of the word before it."""
+    assert (
+        supersede.contradicts("The user reported that tablefmt was removed.", TABLEFMT_IN_USE)
+        is not None
+    )
+
+
+GLOBEX_SYNC = "Globex Desktop syncs drafts to the shared drive."
+CODEGRAPH_IN_USE = "The user indexes repos with codegraph."
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        "The user tried tablefmt for a month. The user no longer uses it.",
+        "The user tried tablefmt for a month. The user removed it in June.",
+        "The user tried tablefmt and codegraph. The user uninstalled them.",
+    ],
+)
+def test_a_removal_whose_object_is_a_pronoun_reaches_the_sentence_before(report):
+    assert supersede.contradicts(report, TABLEFMT_IN_USE) is not None
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        "The user tried tablefmt. Later it was removed.",
+        "The user tried tablefmt. Now it is gone.",
+        "The user tried tablefmt and codegraph. They were removed.",
+        "The user tried tablefmt and codegraph. They were both removed.",
+        "The user tried tablefmt and codegraph. Both were removed.",
+        "The user tried tablefmt and codegraph. These were removed.",
+        "The user tried tablefmt and codegraph. Those were removed.",
+        "The user tried tablefmt. This was removed.",
+        "The user tried tablefmt. That was removed.",
+    ],
+)
+def test_a_removal_whose_subject_is_a_pronoun_reaches_the_sentence_before(report):
+    assert supersede.contradicts(report, TABLEFMT_IN_USE) is not None
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        "The user writes release notes in Globex Desktop. This morning the user uninstalled acme.",
+        "The user writes release notes in Globex Desktop. That same day the acme hub was deleted.",
+        "The user writes release notes in Globex Desktop. Both acme plugins were removed.",
+    ],
+)
+def test_a_determiner_is_not_a_pronoun(report):
+    assert supersede.contradicts(report, GLOBEX_SYNC) is None
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        "The user writes release notes in Globex Desktop. The user removed acme because it lagged.",
+        "The user writes release notes in Globex Desktop. It removed the acme plugin on upgrade.",
+        "The user writes release notes in Globex Desktop. The acme plugin was removed from it.",
+        "The user writes release notes in Globex Desktop. Acme was removed because it lagged.",
+        "The user writes release notes in Globex Desktop. It no longer loads the acme plugin.",
+    ],
+)
+def test_a_pronoun_that_is_not_the_thing_removed_does_not_reach_back(report):
+    assert supersede.contradicts(report, GLOBEX_SYNC) is None
+
+
+def test_a_removal_of_a_noun_the_sentence_before_introduced_reaches_back():
+    report = "The laptop had a tablefmt skill. The skill was removed."
+
+    assert supersede.contradicts(report, TABLEFMT_IN_USE) is not None
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        "The team writes release notes in Globex Desktop. The team has removed acme.",
+        "The team writes release notes in Globex Desktop. The team no longer uses acme.",
+    ],
+)
+def test_a_noun_repeated_as_the_one_removing_does_not_reach_back(report):
+    assert supersede.contradicts(report, GLOBEX_SYNC) is None
+
+
+def test_a_repeated_noun_reaches_back_for_its_own_phrase_and_no_further():
+    report = "The user drafts in Globex Desktop with the acme plugin. The plugin was removed."
+
+    assert supersede.contradicts(report, GLOBEX_SYNC) is None
+    assert supersede.contradicts(report, "The acme plugin loads on startup.") is not None
+
+
+def test_a_title_does_not_end_the_sentence():
+    report = "The tablefmt skill written by Dr. Smith was removed."
+
+    assert supersede.contradicts(report, TABLEFMT_IN_USE) is not None
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        "Does the user still write notes in Globex Desktop? Acme was removed.",
+        "The user writes release notes in Globex Desktop! Acme was removed.",
+        "The user writes release notes in Globex Desktop. `acme` was removed.",
+        "The user keeps Globex Desktop (for release notes.) The acme CLI was removed.",
+    ],
+)
+def test_a_sentence_ends_however_it_is_punctuated(report):
+    assert supersede.contradicts(report, GLOBEX_SYNC) is None
+
+
+@pytest.mark.parametrize(
+    "gone",
+    [
+        "a host that no longer exists",
+        "a host which no longer exists",
+        "a host that was removed",
+        "a host which has been removed",
+        "a host that was recently removed",
+        "a host that has already been deleted",
+        "a host that was removed and deleted",
+        "a contractor who is no longer available",
+    ],
+)
+def test_a_removal_in_a_relative_clause_is_about_what_the_clause_describes(gone):
+    assert supersede.contradicts(f"Globex Desktop posts to {gone}.", GLOBEX_SYNC) is None
+
+
+def test_a_relative_clause_speaks_for_the_noun_phrase_nearest_to_it():
+    report = "Codegraph needs a daemon that no longer exists."
+
+    assert supersede.contradicts(report, CODEGRAPH_IN_USE) is None
+
+
+def test_a_noun_phrase_keeps_what_qualifies_it():
+    report = "The user had the tablefmt skill for formatting weekly status notes that was removed."
+
+    assert supersede.contradicts(report, TABLEFMT_IN_USE) is not None
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        "The user confirmed that removal of codegraph is complete.",
+        "The user said that deprecated tool codegraph is off the laptop.",
+        "The user wrote a script that removed codegraph.",
+        "The user ran an installer that has removed codegraph.",
+    ],
+)
+def test_a_removal_something_else_carried_out_is_about_what_follows_it(report):
+    assert supersede.contradicts(report, CODEGRAPH_IN_USE) is not None
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        "The index marks stale rows with `status: removed` in the codegraph schema.",
+        "Run the weekly sweep with `--deleted` to list codegraph tombstones.",
+    ],
+)
+def test_a_signal_anywhere_inside_a_code_span_reports_nothing_gone(report):
+    assert supersede.contradicts(report, CODEGRAPH_IN_USE) is None
+
+
+def test_a_name_inside_a_code_span_can_still_be_reported_gone():
+    report = "The `codegraph index` job was removed."
+
+    assert supersede.contradicts(report, CODEGRAPH_IN_USE) is not None
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        "The user tried the tablefmt skill, which was removed in March.",
+        "The user tried tablefmt, which is no longer installed.",
+        "The user tried tablefmt, but it was removed.",
+        "The user tried tablefmt, and later uninstalled it.",
+        "The tablefmt skill, once popular, was dropped.",
+        "The tablefmt skill, added last spring, has since been removed.",
+    ],
+)
+def test_a_removal_reaches_the_clause_before_for_what_it_leaves_unnamed(report):
+    assert supersede.contradicts(report, TABLEFMT_IN_USE) is not None
+
+
+def test_a_clause_that_names_what_is_gone_leaves_the_clause_before_alone():
+    report = "The user writes release notes in Globex Desktop, and the acme plugin was removed."
+
+    assert supersede.contradicts(report, GLOBEX_SYNC) is None
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        "The user writes release notes in Globex Desktop. Gone is the acme plugin.",
+        "The user writes release notes in Globex Desktop. No longer installed: the acme plugin.",
+        "The user writes release notes in Globex Desktop. Removed the acme plugin in June.",
+    ],
+)
+def test_a_removal_that_opens_its_sentence_names_what_follows_it(report):
+    assert supersede.contradicts(report, GLOBEX_SYNC) is None
+
+
+def test_a_script_that_removed_something_is_not_itself_gone():
+    report = "The user wrote a script that removed codegraph."
+
+    assert supersede.contradicts(report, "The user maintains a backup script.") is None
+
+
+def test_what_a_thing_no_longer_does_is_about_that_thing_and_what_follows():
+    host = "Globex Desktop posts to a host that no longer responds."
+    script = "The user wrote a script that no longer uses codegraph."
+
+    assert supersede.contradicts(host, GLOBEX_SYNC) is None
+    assert supersede.contradicts(script, CODEGRAPH_IN_USE) is not None
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        "installed",
+        "available",
+        "present",
+        "needed",
+        "supported",
+        "maintained",
+        "active",
+        "running",
+        "configured",
+        "recommended",
+        "enabled",
+        "required",
+    ],
+)
+def test_each_state_a_thing_is_no_longer_in_is_not_the_thing(state):
+    report = f"The acme relay is no longer {state}."
+    standing = f"The Globex Desktop relay is {state} on the laptop."
+
+    assert supersede.contradicts(report, standing) is None
+
+
+def test_how_a_thing_is_no_longer_in_a_state_is_not_the_thing_either():
+    report = "The acme relay is no longer actively maintained."
+    standing = "The Globex Desktop relay is actively maintained by the vendor."
+
+    assert supersede.contradicts(report, standing) is None
+
+
+_FIVE_TOOLS = ("tablefmt", "codegraph", "graphify", "ripgrep", "fdfind")
+
+
+def _five_tool_pool() -> list[Memory]:
+    return [
+        _promoted(f"The user relies on {tool} daily.", kind=Kind.tooling).model_copy(
+            update={"id": f"mem-{i:04d}"}
+        )
+        for i, tool in enumerate(_FIVE_TOOLS, 1)
+    ]
+
+
+def test_a_class_revocation_retires_every_item_of_a_long_list():
+    sweep = _promoted(
+        "All of tablefmt codegraph graphify ripgrep and fdfind were removed this morning.",
+        kind=Kind.tooling,
+    ).model_copy(update={"id": "mem-0099"})
+
+    verdict = supersede.assess(sweep, _five_tool_pool())
+
+    assert not verdict.anomaly
+    assert len(verdict.ids) == len(_FIVE_TOOLS)
+
+
+def test_a_long_list_without_a_quantifier_is_held_whole_and_never_retired_in_part():
+    sweep = _promoted(
+        "The user uninstalled tablefmt codegraph graphify neovim ripgrep and fdfind.",
+        kind=Kind.tooling,
+    ).model_copy(update={"id": "mem-0099"})
+
+    verdict = supersede.assess(sweep, _five_tool_pool())
+
+    assert verdict.anomaly
+    assert verdict.ids == ()
+
+
+def _sweep_of_five(fact: str) -> supersede.Verdict:
+    sweep = _promoted(fact, kind=Kind.tooling).model_copy(update={"id": "mem-0099"})
+    return supersede.assess(sweep, _five_tool_pool())
+
+
+def test_a_long_list_a_relative_clause_describes_is_held_whole_too():
+    verdict = _sweep_of_five(
+        "The laptop had tablefmt codegraph graphify ripgrep and fdfind which were removed."
+    )
+
+    assert verdict.anomaly
+    assert verdict.ids == ()
+
+
+def test_a_class_revocation_a_relative_clause_describes_retires_every_item():
+    verdict = _sweep_of_five(
+        "The inventory lists all of tablefmt codegraph graphify ripgrep and fdfind "
+        "that were removed."
+    )
+
+    assert not verdict.anomaly
+    assert len(verdict.ids) == len(_FIVE_TOOLS)
+
+
+def test_a_quantifier_in_another_sentence_revokes_no_class():
+    verdict = _sweep_of_five(
+        "The user keeps all dotfiles in git. "
+        "The user uninstalled tablefmt codegraph graphify ripgrep and fdfind."
+    )
+
+    assert verdict.anomaly
+    assert verdict.ids == ()
+
+
+def test_a_fact_reporting_one_removal_is_not_held_back_as_a_sweep():
+    """Each stand-in used to match more than the cap allows, which froze it."""
+    pool = [
+        _promoted(fact, kind=Kind.tooling)
+        for fact in (
+            "The user has the acme CLI installed at /Users/alice/bin/acme.",
+            "User's pathfinder CLI is installed at ~/.local/bin/pathfinder.",
+            "User uses an extension named `quietmode` installed via the marketplace.",
+            "The user reviews notekeeper suggestions every morning.",
+            "The user keeps custom shell functions in a dotfiles repo.",
+            TABLEFMT_IN_USE,
+        )
+    ]
+    pool = [m.model_copy(update={"id": f"mem-{i:04d}"}) for i, m in enumerate(pool, 1)]
+    candidate = _promoted(SKILL_GONE, kind=Kind.tooling).model_copy(update={"id": "mem-0099"})
+
+    verdict = supersede.assess(candidate, pool)
+
+    assert not verdict.anomaly
+    assert verdict.ids == ("mem-0006",)
 
 
 # ---------------------------------------------------------------------------
