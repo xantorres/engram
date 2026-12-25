@@ -81,7 +81,7 @@ flowchart LR
 | `pending` | captured, not yet true | `promote --confirm` → `promoted` · `sync --apply` → promoted/queued/rejected · `reject` → `rejected` |
 | `promoted` | live in recall | `forget` or `reject` → `rejected` · contradicted by a *promoted* fact → `superseded` |
 | `superseded` | was live, then contradicted by newer evidence | `restore` puts it back untouched · `promote --confirm` re-verifies it · `reject` retires it |
-| `stale` | went unconfirmed past its `decay` horizon | `promote --confirm` re-verifies it · `reject` retires it · the one-off `gc --horizon` returns it to `promoted` if only the old default horizon hid it and no fact it would share recall with disputes it |
+| `stale` | went unconfirmed past its `decay` horizon | `promote --confirm` re-verifies it · `reject` retires it · the one-off `gc --horizon` returns it to `promoted` if only the old default horizon hid it and neither a promoted fact nor another one coming back disputes it |
 | `rejected` | not in recall; the same wording can be captured again, as a new id | — |
 
 `stale` and `superseded` are deliberately different: the first means time passed, the second means something newer disagreed. A sweep for the merely unconfirmed must not also retire the disputed.

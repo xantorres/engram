@@ -433,8 +433,9 @@ def gc(
 
     --horizon is a one-off outside the sweep: it moves facts on the old 180d default
     to 2y and returns to recall the ones only that default had hidden. One in
-    dispute with a fact it would share recall with stays out, listed under ``held``;
-    the dispute check is lexical, so read the list before applying.
+    dispute with a promoted fact or another one coming back stays out, listed under
+    ``held``, on its old horizon: the next stale sweep archives it. The check is
+    lexical. Run this alone and read the list before any sweep.
     """
     from engram.core.gc import GarbageCollector, GcOptions
 

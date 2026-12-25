@@ -404,3 +404,15 @@ def test_gc_horizon_holds_back_a_fact_carrying_a_supersede_link(tmp_path):
 
     assert report["decay"]["held"] == [linked.id]
     assert store.get(linked.id).status == Status.stale
+
+
+def test_gc_horizon_leaves_unread_the_horizon_of_a_fact_it_does_not_move(tmp_path):
+    from engram.core.schema import Status
+
+    store = MarkdownStore(tmp_path)
+    store.add(_aged("prefers pnpm", 10, status=Status.promoted, decay="never"))
+    hidden = store.add(_aged("uses a tiling wm", 300, status=Status.stale, decay="180d"))
+
+    report = GarbageCollector(store, GcConfig()).run(GcOptions(horizon=True), apply=True)
+
+    assert report["decay"]["restored"] == [hidden.id]

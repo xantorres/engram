@@ -441,11 +441,11 @@ class MarkdownStore(Store):
         """Move facts on the old default horizon to the current one.
 
         A fact only the old default had hidden returns to recall. One that was
-        filed as superseded, or that ``contested`` finds in dispute with a fact it
-        would share recall with, is held instead: left as it was, so a later stale
-        sweep still archives it past the grace period. A horizon set by hand to the
-        old default's value moves too, so this is a one-off and no sweep runs it.
-        Archives nothing.
+        filed as superseded, or that ``contested`` finds in dispute with a promoted
+        fact or another one coming back, is held instead: left as it was, so a later
+        stale sweep still archives it past the grace period. A horizon set by hand
+        to the old default's value moves too, so this is a one-off and no sweep runs
+        it. Archives nothing.
         """
         today = today or dt.date.today()
         with store_lock(self.root):
@@ -574,6 +574,8 @@ def _off_legacy_default(memory: Memory, today: dt.date) -> Memory:
 
 def _back_in_recall(old: Memory, new: Memory, today: dt.date) -> bool:
     """Whether the horizon step brings a fact recall was hiding back into it."""
+    if new.decay == old.decay:
+        return False
     hidden = old.status == Status.stale or (
         old.status == Status.promoted and is_stale(old, today=today)
     )
