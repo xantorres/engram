@@ -22,7 +22,7 @@ Each is read against the clause that makes the claim, and only counts when both
 facts name the same subject - the words a personal store is *framed* in ("the
 user prefers...") are shared by everything and prove nothing. A removal reaches
 past its clause only when it opens a sentence without naming what is gone ("It
-was removed", "The skill was removed"), and then speaks for the sentence before.
+was removed", "The skill was removed"), and then looks to the sentence before.
 After a comma, where an "it" could be several things, it retires nothing: a
 stale fact left standing costs less than a true one pulled from recall.
 
@@ -115,10 +115,12 @@ _DETERMINER = re.compile(
 # A removal that does not name its subject leaves that to the sentence before it:
 # "It was removed", "It's gone", "The skill was removed" once a skill is introduced.
 _BACKWARD_SUBJECT = re.compile(
-    r"(?i)(?:\b(?:it|they|them|these|those)(?:['\u2019](?:s|re))?\s+|^\s*(?:this|both)\s+"
+    r"(?i)(?:(?:\b(?P<part>\w+)\s+of\s+)?\b(?:it|they|them|these|those)(?:['\u2019](?:s|re))?\s+"
+    r"|^\s*(?:this|both)\s+"
     r"|\b(?:the|this|that|these|those)\s+(?P<noun>\w+)\s+"
     rf"|^\s*(?:(?:and|but|or|then)\s+)?(?=.*\b(?:{_BE})\b))(?P<run>{_FILLER})$"
 )
+_WHOLE = frozenset({"all", "both", "each"})
 _NOT_A_VERB = r"because|since|when|after|before|as|and|but|so|if|while|until|once|though"
 _PRONOUN = r"(?:(?:all|both|each)\s+of\s+)?(?:it|them)"
 _BACKWARD_OBJECT = {
@@ -249,6 +251,8 @@ def _antecedent(removal: _Removal, earlier: str) -> str:
         return earlier
     subject = _BACKWARD_SUBJECT.search(removal.before)
     if subject is None or not _passive(removal, subject["run"]):
+        return ""
+    if subject["part"] and subject["part"].lower() not in _WHOLE:
         return ""
     return _introduced(subject["noun"], earlier) if subject["noun"] else earlier
 

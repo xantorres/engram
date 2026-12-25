@@ -530,6 +530,18 @@ def test_a_contracted_or_quantified_pronoun_reaches_the_sentence_before(report):
 @pytest.mark.parametrize(
     "report",
     [
+        "The user runs codegraph, graphify and fdfind. None of them were removed.",
+        "The user runs codegraph, graphify and fdfind. Some of them were removed.",
+        "The user runs codegraph, graphify and fdfind. One of these was removed.",
+    ],
+)
+def test_a_removal_said_of_part_of_them_retires_none_of_them(report):
+    assert supersede.contradicts(report, CODEGRAPH_IN_USE) is None
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
         "The user drafts in Globex Desktop, which no longer requires a login.",
         "The user drafts in Globex Desktop, and it is no longer slow.",
         "The user drafts in Globex Desktop, unless it is no longer available.",
@@ -542,7 +554,7 @@ def test_a_removal_after_a_comma_does_not_reach_back_into_its_sentence(report):
     assert supersede.contradicts(report, GLOBEX_SYNC) is None
 
 
-@pytest.mark.xfail(strict=True, reason="a pronoun after a comma has more than one candidate")
+@pytest.mark.xfail(strict=True, reason="a removal after a comma looks back at nothing")
 @pytest.mark.parametrize(
     "report",
     [
