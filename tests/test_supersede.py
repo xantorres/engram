@@ -250,6 +250,68 @@ def test_a_removal_in_a_relative_clause_still_retires_what_the_clause_describes(
     )
 
 
+ONE_GONE_ONE_KEPT = (
+    "The nightly exporter was removed and the weekly archiver was kept.",
+    "Removed the nightly exporter and kept the weekly archiver.",
+    "The nightly exporter was removed but the weekly archiver stays.",
+    "The nightly exporter was retired while the weekly archiver remains in use.",
+    "The weekly archiver was kept and the nightly exporter was removed.",
+    "Kept the weekly archiver and removed the nightly exporter.",
+    "The weekly archiver stays but the nightly exporter was removed.",
+    "The nightly exporter was removed and the weekly archiver now runs on Sundays.",
+)
+ARCHIVER_IN_USE = "The weekly archiver writes to the backup volume."
+EXPORTER_IN_USE = "The nightly exporter writes to the backup volume."
+WATCHDOG_IN_USE = "The watchdog restarts crashed jobs."
+
+
+@pytest.mark.parametrize("report", ONE_GONE_ONE_KEPT)
+@pytest.mark.xfail(strict=True, reason="a bare conjunction does not end a removal's reach")
+def test_a_removal_does_not_reach_what_the_same_sentence_reports_kept(report):
+    assert supersede.contradicts(report, ARCHIVER_IN_USE) is None
+
+
+@pytest.mark.parametrize("report", ONE_GONE_ONE_KEPT)
+def test_a_removal_beside_something_kept_still_retires_what_it_names(report):
+    assert supersede.contradicts(report, EXPORTER_IN_USE) is not None
+
+
+def test_two_things_removed_together_are_both_reported_gone():
+    for report in (
+        "The nightly exporter was removed and the weekly archiver was dropped.",
+        "Removed the nightly exporter and the weekly archiver.",
+        "Removed the nightly exporter and the watchdog and the weekly archiver.",
+    ):
+        assert supersede.contradicts(report, ARCHIVER_IN_USE) is not None, report
+
+
+@pytest.mark.parametrize(
+    ("report", "still_asserted"),
+    [
+        ("Removed the nightly exporter and the watchdog that kept it alive.", WATCHDOG_IN_USE),
+        ("Removed the nightly exporter and the watchdog it kept alive.", WATCHDOG_IN_USE),
+        ("The nightly exporter kept failing and was removed.", EXPORTER_IN_USE),
+        ("The nightly exporter and the logs it kept were removed.", EXPORTER_IN_USE),
+        ("The nightly exporter was disabled and remains uninstalled.", EXPORTER_IN_USE),
+        ("We kept the nightly exporter for a month but removed it on Friday.", EXPORTER_IN_USE),
+        ("The nightly exporter was removed and is no longer kept there.", EXPORTER_IN_USE),
+        ("The nightly exporter was removed and the weekly archiver wasn't kept.", ARCHIVER_IN_USE),
+    ],
+)
+def test_a_keep_word_beside_a_removal_does_not_spare_what_is_gone(report, still_asserted):
+    assert supersede.contradicts(report, still_asserted) is not None
+
+
+def test_a_removal_after_something_kept_still_looks_back_one_sentence():
+    assert (
+        supersede.contradicts(
+            "The nightly exporter ran at night. The logs were kept but it was removed.",
+            EXPORTER_IN_USE,
+        )
+        is not None
+    )
+
+
 def test_a_signal_quoted_as_code_names_a_tag_and_reports_nothing_gone():
     for bystander in (
         "Wants a hands-off workflow where routine notes file themselves without manual steps.",
