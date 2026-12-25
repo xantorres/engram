@@ -340,3 +340,67 @@ def test_a_dry_run_of_horizon_with_stale_previews_a_held_fact_as_apply_leaves_it
 
     assert preview["stale"]["archived"] == [disputed.id]
     assert applied["stale"]["archived"] == [disputed.id]
+
+
+def test_gc_horizon_holds_back_two_hidden_facts_that_dispute_each_other(tmp_path):
+    from engram.core.schema import Kind, Status
+
+    store = MarkdownStore(tmp_path)
+    older = store.add(
+        _aged(_OLD_PRIMARY, 300, status=Status.stale, decay="180d", kind=Kind.tooling)
+    )
+    newer = store.add(
+        _aged(_NEW_PRIMARY, 250, status=Status.stale, decay="180d", kind=Kind.tooling)
+    )
+
+    report = GarbageCollector(store, GcConfig()).run(GcOptions(horizon=True), apply=True)
+
+    assert sorted(report["decay"]["held"]) == sorted([older.id, newer.id])
+    assert report["decay"]["restored"] == []
+    assert store.get(older.id).status == Status.stale
+    assert store.get(newer.id).status == Status.stale
+
+
+def test_gc_horizon_holds_back_a_disputed_fact_no_sweep_had_marked_yet(tmp_path):
+    """Recall hides a promoted fact past its horizon before any sweep writes ``stale``."""
+    from engram.core.schema import Kind, Memory, Status
+
+    store = MarkdownStore(tmp_path)
+    unmarked = store.add(
+        _aged(_OLD_PRIMARY, 300, status=Status.promoted, decay="180d", kind=Kind.tooling)
+    )
+    store.add(Memory(fact=_NEW_PRIMARY, status=Status.promoted, kind=Kind.tooling))
+
+    report = GarbageCollector(store, GcConfig()).run(GcOptions(horizon=True), apply=True)
+
+    assert report["decay"]["held"] == [unmarked.id]
+    assert unmarked.id not in report["decay"]["updated"]
+    assert store.get(unmarked.id).decay == "180d"
+
+
+def test_gc_horizon_lists_a_fact_no_sweep_had_marked_yet_as_restored(tmp_path):
+    from engram.core.schema import Status
+
+    store = MarkdownStore(tmp_path)
+    unmarked = store.add(_aged("prefers pnpm", 300, status=Status.promoted, decay="180d"))
+    fresh = store.add(_aged("uses a tiling wm", 10, status=Status.promoted, decay="180d"))
+
+    report = GarbageCollector(store, GcConfig()).run(GcOptions(horizon=True), apply=True)
+
+    assert report["decay"]["restored"] == [unmarked.id]
+    assert sorted(report["decay"]["updated"]) == sorted([unmarked.id, fresh.id])
+    assert store.get(unmarked.id).decay == "2y"
+
+
+def test_gc_horizon_holds_back_a_fact_carrying_a_supersede_link(tmp_path):
+    from engram.core.schema import Status
+
+    store = MarkdownStore(tmp_path)
+    linked = store.add(
+        _aged("uses codegraph", 300, status=Status.stale, decay="180d", superseded_by="mem-9999")
+    )
+
+    report = GarbageCollector(store, GcConfig()).run(GcOptions(horizon=True), apply=True)
+
+    assert report["decay"]["held"] == [linked.id]
+    assert store.get(linked.id).status == Status.stale

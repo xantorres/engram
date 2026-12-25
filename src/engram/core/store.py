@@ -440,11 +440,12 @@ class MarkdownStore(Store):
     ) -> dict:
         """Move facts on the old default horizon to the current one.
 
-        A fact only the old default had made stale returns to recall. One that was
-        filed as superseded, or that ``contested`` finds in dispute with a promoted
-        fact, is held instead: left as it was, for review. A horizon set by hand to
-        the old default's value moves too, so this is a one-off and no sweep runs
-        it. Archives nothing.
+        A fact only the old default had hidden returns to recall. One that was
+        filed as superseded, or that ``contested`` finds in dispute with a fact it
+        would share recall with, is held instead: left as it was, so a later stale
+        sweep still archives it past the grace period. A horizon set by hand to the
+        old default's value moves too, so this is a one-off and no sweep runs it.
+        Archives nothing.
         """
         today = today or dt.date.today()
         with store_lock(self.root):
@@ -452,7 +453,7 @@ class MarkdownStore(Store):
             moved, held = self._off_legacy_defaults(memories, today, contested)
             pairs = list(zip(memories, moved, strict=True))
             updated = [old.id for old, new in pairs if old.decay != new.decay]
-            restored = [old.id for old, new in pairs if old.status != new.status]
+            restored = [old.id for old, new in pairs if _back_in_recall(old, new, today)]
             if updated and not dry_run:
                 self._save(moved)
             return {"updated": updated, "restored": restored, "held": held, "count": len(updated)}
@@ -461,18 +462,20 @@ class MarkdownStore(Store):
         self, memories: list[Memory], today: dt.date, contested: Contested | None
     ) -> tuple[list[Memory], list[str]]:
         """Every fact as the horizon step leaves it, and the ids it holds back."""
-        promoted = [m for m in memories if m.status == Status.promoted]
+        steps = [(m, _off_legacy_default(m, today)) for m in memories]
+        returning = [old for old, new in steps if _back_in_recall(old, new, today)]
+        cleared = {m.id for m in returning if not self._filed_as_superseded(m)}
+        peers = [m for m in memories if m.status == Status.promoted or m.id in cleared]
         after: list[Memory] = []
         held: list[str] = []
-        for memory in memories:
-            moved = _off_legacy_default(memory, today)
-            if moved.status != memory.status and (
-                self._filed_as_superseded(memory)
-                or (contested is not None and contested(memory, promoted))
+        for old, new in steps:
+            if _back_in_recall(old, new, today) and (
+                old.id not in cleared
+                or (contested is not None and contested(old, peers))
             ):
-                held.append(memory.id)
-                moved = memory
-            after.append(moved)
+                held.append(old.id)
+                new = old
+            after.append(new)
         return after, held
 
     def _filed_as_superseded(self, memory: Memory) -> bool:
@@ -567,6 +570,14 @@ def _off_legacy_default(memory: Memory, today: dt.date) -> Memory:
     if moved.status == Status.stale and not is_stale(moved, today=today):
         return moved.model_copy(update={"status": Status.promoted})
     return moved
+
+
+def _back_in_recall(old: Memory, new: Memory, today: dt.date) -> bool:
+    """Whether the horizon step brings a fact recall was hiding back into it."""
+    hidden = old.status == Status.stale or (
+        old.status == Status.promoted and is_stale(old, today=today)
+    )
+    return hidden and new.status == Status.promoted and not is_stale(new, today=today)
 
 
 def _outranks(a: Memory, b: Memory) -> bool:
