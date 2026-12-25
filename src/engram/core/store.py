@@ -335,17 +335,25 @@ class MarkdownStore(Store):
             return {"archived": [m.id for m in rejected], "count": len(rejected)}
 
     def mark_and_archive_stale(
-        self, *, today: dt.date | None = None, grace_days: int, dry_run: bool = False
+        self,
+        *,
+        today: dt.date | None = None,
+        grace_days: int,
+        dry_run: bool = False,
+        after_horizon: bool = False,
     ) -> dict:
         """Write ``stale`` status to promoted facts past decay, then archive the long-dead.
 
         A fact stale beyond its decay horizon plus ``grace_days`` is moved to the
         archive; one that just turned stale only gets its status written so it
         drops out of recall but stays recoverable in the live registry.
+        ``after_horizon`` lets a dry run judge facts as the horizon step leaves them.
         """
         today = today or dt.date.today()
         with store_lock(self.root):
             memories = self._load()
+            if after_horizon:
+                memories = [_off_legacy_default(m, today) for m in memories]
             marked_stale: list[str] = []
             keep: list[Memory] = []
             move: list[Memory] = []
@@ -419,25 +427,24 @@ class MarkdownStore(Store):
                 self._save(new)
             return {"updated": updated, "count": len(updated)}
 
-    def extend_legacy_decay(self, *, dry_run: bool = False) -> dict:
-        """Move facts still on the old default horizon to the current one.
+    def extend_legacy_decay(self, *, today: dt.date | None = None, dry_run: bool = False) -> dict:
+        """Move facts on the old default horizon to the current one.
 
-        Idempotent: a horizon someone chose is never the old default, so only
-        untouched facts move. Archives nothing.
+        A fact only the old default had made stale returns to recall. A horizon set
+        by hand to the old default's value moves too, so this is a one-off and no
+        sweep runs it. Archives nothing.
         """
+        today = today or dt.date.today()
         with store_lock(self.root):
             memories = self._load()
+            moved = [_off_legacy_default(m, today) for m in memories]
             updated = [m.id for m in memories if m.decay == LEGACY_DEFAULT_DECAY]
+            restored = [
+                new.id for old, new in zip(memories, moved, strict=True) if old.status != new.status
+            ]
             if updated and not dry_run:
-                self._save(
-                    [
-                        m.model_copy(update={"decay": DEFAULT_DECAY})
-                        if m.decay == LEGACY_DEFAULT_DECAY
-                        else m
-                        for m in memories
-                    ]
-                )
-            return {"updated": updated, "count": len(updated)}
+                self._save(moved)
+            return {"updated": updated, "restored": restored, "count": len(updated)}
 
     def reconcile_queue(self, *, dry_run: bool = False) -> dict:
         """Resolve every envelope the registry has moved past.
@@ -515,6 +522,16 @@ class MarkdownStore(Store):
                 except OSError:
                     pass
             return {"purged": purged, "count": len(purged)}
+
+
+def _off_legacy_default(memory: Memory, today: dt.date) -> Memory:
+    """The fact as the horizon step leaves it."""
+    if memory.decay != LEGACY_DEFAULT_DECAY:
+        return memory
+    moved = memory.model_copy(update={"decay": DEFAULT_DECAY})
+    if moved.status == Status.stale and not is_stale(moved, today=today):
+        return moved.model_copy(update={"status": Status.promoted})
+    return moved
 
 
 def _outranks(a: Memory, b: Memory) -> bool:

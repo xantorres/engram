@@ -427,8 +427,13 @@ def gc(
     dedup: bool = typer.Option(False, "--dedup"),
     queue: bool = typer.Option(False, "--queue"),
     migrate: bool = typer.Option(False, "--migrate"),
+    horizon: bool = typer.Option(False, "--horizon"),
 ) -> None:
-    """Run store hygiene (dry-run unless --apply). No step flags means a full sweep."""
+    """Run store hygiene (dry-run unless --apply). No step flags means a full sweep.
+
+    --horizon is a one-off outside the sweep: it moves facts on the old 180d default
+    to 2y and returns to recall the ones only that default had hidden.
+    """
     from engram.core.gc import GarbageCollector, GcOptions
 
     config = load_config()
@@ -436,6 +441,7 @@ def gc(
     options = GcOptions(
         bak=bak, audit=audit, rejected=rejected, stale=stale, dedup=dedup, queue=queue,
         migrate=migrate,
+        horizon=horizon,
     ).resolved()
     report = GarbageCollector(store, config.gc).run(options, apply=do_apply)
     mode = "applied" if do_apply else "dry-run"

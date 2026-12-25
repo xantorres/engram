@@ -183,7 +183,15 @@ def test_gc_recovers_a_supersede_link_from_its_envelope(tmp_path):
     assert recovered.superseded_at is not None
 
 
-def test_gc_migrate_moves_the_old_default_horizon_to_the_current_one(tmp_path):
+def _aged(fact, days, **fields):
+    import datetime as dt
+
+    from engram.core.schema import Memory
+
+    return Memory(fact=fact, learned_at=dt.date.today() - dt.timedelta(days=days), **fields)
+
+
+def test_gc_horizon_moves_the_old_default_horizon_to_the_current_one(tmp_path):
     from engram.core.schema import Memory, Status
 
     store = MarkdownStore(tmp_path)
@@ -191,12 +199,65 @@ def test_gc_migrate_moves_the_old_default_horizon_to_the_current_one(tmp_path):
     chosen = store.add(Memory(fact="visa expires soon", status=Status.promoted, decay="30d"))
     collector = GarbageCollector(store, GcConfig())
 
-    preview = collector.run(GcOptions(migrate=True), apply=False)
+    preview = collector.run(GcOptions(horizon=True), apply=False)
     assert preview["decay"]["updated"] == [legacy.id]
     assert store.get(legacy.id).decay == "180d"
 
-    report = collector.run(GcOptions(migrate=True), apply=True)
+    report = collector.run(GcOptions(horizon=True), apply=True)
     assert report["decay"]["updated"] == [legacy.id]
     assert store.get(legacy.id).decay == "2y"
     assert store.get(chosen.id).decay == "30d"
-    assert collector.run(GcOptions(migrate=True), apply=True)["decay"]["count"] == 0
+    assert collector.run(GcOptions(horizon=True), apply=True)["decay"]["count"] == 0
+
+
+def test_a_full_sweep_leaves_a_horizon_set_by_hand_alone(tmp_path):
+    from engram.core.schema import Memory, Status
+
+    store = MarkdownStore(tmp_path)
+    chosen = store.add(Memory(fact="lease runs half a year", status=Status.promoted, decay="180d"))
+
+    report = GarbageCollector(store, GcConfig()).run(GcOptions().resolved(), apply=True)
+
+    assert "decay" not in report
+    assert store.get(chosen.id).decay == "180d"
+
+
+def test_gc_horizon_returns_facts_only_the_old_default_had_hidden(tmp_path):
+    from engram.core.schema import Status
+
+    store = MarkdownStore(tmp_path)
+    hidden = store.add(_aged("prefers pnpm", 300, status=Status.stale, decay="180d"))
+    expired = store.add(_aged("used an old laptop", 900, status=Status.stale, decay="180d"))
+    chosen = store.add(_aged("visa expires soon", 300, status=Status.stale, decay="30d"))
+    retired = store.add(_aged("lived abroad", 300, status=Status.rejected, decay="180d"))
+    collector = GarbageCollector(store, GcConfig())
+
+    preview = collector.run(GcOptions(horizon=True), apply=False)
+    assert preview["decay"]["restored"] == [hidden.id]
+    assert store.get(hidden.id).status == Status.stale
+
+    report = collector.run(GcOptions(horizon=True), apply=True)
+
+    assert report["decay"]["restored"] == [hidden.id]
+    assert sorted(report["decay"]["updated"]) == sorted([hidden.id, expired.id, retired.id])
+    assert store.get(hidden.id).status == Status.promoted
+    assert store.get(expired.id).status == Status.stale
+    assert store.get(chosen.id).status == Status.stale
+    assert store.get(chosen.id).decay == "30d"
+    assert store.get(retired.id).status == Status.rejected
+
+
+def test_a_dry_run_of_horizon_with_stale_previews_what_apply_does(tmp_path):
+    from engram.core.schema import Status
+
+    store = MarkdownStore(tmp_path)
+    store.add(_aged("prefers pnpm", 300, status=Status.promoted, decay="180d"))
+    gone = store.add(_aged("used an old laptop", 900, status=Status.promoted, decay="180d"))
+    collector = GarbageCollector(store, GcConfig())
+    options = GcOptions(horizon=True, stale=True)
+
+    preview = collector.run(options, apply=False)
+    applied = collector.run(options, apply=True)
+
+    assert preview["stale"]["marked_stale"] == [gone.id]
+    assert applied["stale"]["marked_stale"] == [gone.id]

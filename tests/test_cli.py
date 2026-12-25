@@ -208,6 +208,20 @@ def test_gc_apply_migrate_backfills(tmp_path, monkeypatch):
     assert MarkdownStore(store_dir).get(mem.id).project == "-Users-bob-app"
 
 
+def test_gc_horizon_flag_moves_the_old_default(tmp_path, monkeypatch):
+    store_dir = tmp_path / "store"
+    monkeypatch.setenv("ENGRAM_STORE", str(store_dir))
+    mem = MarkdownStore(store_dir).add(Memory(fact="uses uv here", decay="180d"))
+
+    swept = runner.invoke(app, ["gc", "--apply"])
+    assert swept.exit_code == 0
+    assert MarkdownStore(store_dir).get(mem.id).decay == "180d"
+
+    result = runner.invoke(app, ["gc", "--apply", "--horizon"])
+    assert result.exit_code == 0
+    assert MarkdownStore(store_dir).get(mem.id).decay == "2y"
+
+
 def test_doctor_fix_archives_long_dead_stale(tmp_path, monkeypatch):
     store_dir = tmp_path / "store"
     monkeypatch.setenv("ENGRAM_STORE", str(store_dir))

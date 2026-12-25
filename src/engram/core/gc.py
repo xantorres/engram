@@ -27,10 +27,21 @@ class GcOptions:
     dedup: bool = False
     queue: bool = False
     migrate: bool = False
+    # One-off, never part of a full sweep: it would rewrite a horizon set by hand.
+    horizon: bool = False
 
     def any(self) -> bool:
         return any(
-            (self.bak, self.audit, self.rejected, self.stale, self.dedup, self.queue, self.migrate)
+            (
+                self.bak,
+                self.audit,
+                self.rejected,
+                self.stale,
+                self.dedup,
+                self.queue,
+                self.migrate,
+                self.horizon,
+            )
         )
 
     def resolved(self) -> GcOptions:
@@ -60,12 +71,15 @@ class GarbageCollector:
             if options.migrate:
                 report["migrate"] = self.store.backfill_projects(dry_run=dry)
                 report["supersede_links"] = self.store.backfill_supersede_links(dry_run=dry)
+            if options.horizon:
                 report["decay"] = self.store.extend_legacy_decay(dry_run=dry)
             if options.rejected:
                 report["rejected"] = self.store.archive_rejected(dry_run=dry)
             if options.stale:
                 report["stale"] = self.store.mark_and_archive_stale(
-                    grace_days=self.config.stale_grace_days, dry_run=dry
+                    grace_days=self.config.stale_grace_days,
+                    dry_run=dry,
+                    after_horizon=options.horizon and dry,
                 )
             if options.dedup:
                 report["dedup"] = self.store.dedup_promoted(dry_run=dry)
