@@ -194,6 +194,18 @@ def assess(
     return Verdict(victims=tuple(found))
 
 
+def contested(fact: Memory, promoted: list[Memory]) -> bool:
+    """Whether ``fact`` and a promoted fact cannot both be in recall.
+
+    Either direction counts: which of the two is the newer evidence is for a
+    human to say, so a fact in dispute is never handed back on its own.
+    """
+    verdict = assess(fact, promoted)
+    if verdict.victims or verdict.anomaly:
+        return True
+    return any(assess(other, [fact]).victims for other in promoted)
+
+
 def propose(
     store: Store,
     candidate: Memory,

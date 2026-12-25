@@ -261,3 +261,82 @@ def test_a_dry_run_of_horizon_with_stale_previews_what_apply_does(tmp_path):
 
     assert preview["stale"]["marked_stale"] == [gone.id]
     assert applied["stale"]["marked_stale"] == [gone.id]
+
+
+_OLD_PRIMARY = "The user currently uses codegraph (colbymchenry) as their primary tool."
+_NEW_PRIMARY = (
+    "Code-graph tooling: codebase-memory is the sole code-graph layer, "
+    "replacing codegraph as of 2026-07-28."
+)
+
+
+def test_gc_horizon_holds_back_a_fact_a_promoted_one_contradicts(tmp_path):
+    from engram.core.schema import Kind, Memory, Status
+
+    store = MarkdownStore(tmp_path)
+    disputed = store.add(
+        _aged(_OLD_PRIMARY, 300, status=Status.stale, decay="180d", kind=Kind.tooling)
+    )
+    free = store.add(_aged("prefers pnpm", 300, status=Status.stale, decay="180d"))
+    store.add(Memory(fact=_NEW_PRIMARY, status=Status.promoted, kind=Kind.tooling))
+    collector = GarbageCollector(store, GcConfig())
+
+    preview = collector.run(GcOptions(horizon=True), apply=False)
+    report = collector.run(GcOptions(horizon=True), apply=True)
+
+    assert preview["decay"]["held"] == [disputed.id]
+    assert report["decay"]["held"] == [disputed.id]
+    assert report["decay"]["restored"] == [free.id]
+    assert disputed.id not in report["decay"]["updated"]
+    assert store.get(disputed.id).status == Status.stale
+    assert store.get(disputed.id).decay == "180d"
+
+
+def test_gc_horizon_holds_back_a_fact_that_would_retire_a_promoted_one(tmp_path):
+    from engram.core.schema import Kind, Memory, Status
+
+    store = MarkdownStore(tmp_path)
+    disputed = store.add(
+        _aged(_NEW_PRIMARY, 300, status=Status.stale, decay="180d", kind=Kind.tooling)
+    )
+    live = store.add(Memory(fact=_OLD_PRIMARY, status=Status.promoted, kind=Kind.tooling))
+
+    report = GarbageCollector(store, GcConfig()).run(GcOptions(horizon=True), apply=True)
+
+    assert report["decay"]["held"] == [disputed.id]
+    assert store.get(disputed.id).status == Status.stale
+    assert store.get(live.id).status == Status.promoted
+
+
+def test_gc_horizon_holds_back_a_fact_filed_as_superseded(tmp_path):
+    """Older stores marked a contradicted fact stale; time passing never hid it."""
+    from engram.core.schema import Status
+
+    store = MarkdownStore(tmp_path)
+    retired = store.add(_aged("uses codegraph", 300, status=Status.stale, decay="180d"))
+    store.enqueue(retired, dest="memory.md", reason="superseded by mem-9999: reported gone")
+
+    report = GarbageCollector(store, GcConfig()).run(GcOptions(horizon=True), apply=True)
+
+    assert report["decay"]["held"] == [retired.id]
+    assert report["decay"]["restored"] == []
+    assert store.get(retired.id).status == Status.stale
+    assert store.queue_get(retired.id) is not None
+
+
+def test_a_dry_run_of_horizon_with_stale_previews_a_held_fact_as_apply_leaves_it(tmp_path):
+    from engram.core.schema import Kind, Memory, Status
+
+    store = MarkdownStore(tmp_path)
+    disputed = store.add(
+        _aged(_OLD_PRIMARY, 300, status=Status.stale, decay="180d", kind=Kind.tooling)
+    )
+    store.add(Memory(fact=_NEW_PRIMARY, status=Status.promoted, kind=Kind.tooling))
+    collector = GarbageCollector(store, GcConfig())
+    options = GcOptions(horizon=True, stale=True)
+
+    preview = collector.run(options, apply=False)
+    applied = collector.run(options, apply=True)
+
+    assert preview["stale"]["archived"] == [disputed.id]
+    assert applied["stale"]["archived"] == [disputed.id]

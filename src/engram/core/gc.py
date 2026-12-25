@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from engram.config import GcConfig
-from engram.core import atomic
+from engram.core import atomic, supersede
 from engram.core.locking import store_lock
 from engram.core.store import MarkdownStore
 
@@ -72,7 +72,9 @@ class GarbageCollector:
                 report["migrate"] = self.store.backfill_projects(dry_run=dry)
                 report["supersede_links"] = self.store.backfill_supersede_links(dry_run=dry)
             if options.horizon:
-                report["decay"] = self.store.extend_legacy_decay(dry_run=dry)
+                report["decay"] = self.store.extend_legacy_decay(
+                    dry_run=dry, contested=supersede.contested
+                )
             if options.rejected:
                 report["rejected"] = self.store.archive_rejected(dry_run=dry)
             if options.stale:
@@ -80,6 +82,7 @@ class GarbageCollector:
                     grace_days=self.config.stale_grace_days,
                     dry_run=dry,
                     after_horizon=options.horizon and dry,
+                    contested=supersede.contested,
                 )
             if options.dedup:
                 report["dedup"] = self.store.dedup_promoted(dry_run=dry)

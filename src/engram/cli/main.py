@@ -432,7 +432,8 @@ def gc(
     """Run store hygiene (dry-run unless --apply). No step flags means a full sweep.
 
     --horizon is a one-off outside the sweep: it moves facts on the old 180d default
-    to 2y and returns to recall the ones only that default had hidden.
+    to 2y and returns to recall the ones only that default had hidden. One that a
+    promoted fact disputes stays out, listed under ``held``.
     """
     from engram.core.gc import GarbageCollector, GcOptions
 

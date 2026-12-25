@@ -16,6 +16,7 @@ import datetime as dt
 import json
 import os
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import yaml
@@ -39,6 +40,8 @@ _MEM_ID_RE = re.compile(r"^mem-\d+$")
 
 
 _SUPERSEDE_REASON = re.compile(r"^superseded by (mem-\d+): (.+)$", re.DOTALL)
+
+Contested = Callable[[Memory, list[Memory]], bool]
 
 
 def _valid_id(memory_id: str) -> bool:
@@ -341,6 +344,7 @@ class MarkdownStore(Store):
         grace_days: int,
         dry_run: bool = False,
         after_horizon: bool = False,
+        contested: Contested | None = None,
     ) -> dict:
         """Write ``stale`` status to promoted facts past decay, then archive the long-dead.
 
@@ -353,7 +357,7 @@ class MarkdownStore(Store):
         with store_lock(self.root):
             memories = self._load()
             if after_horizon:
-                memories = [_off_legacy_default(m, today) for m in memories]
+                memories, _ = self._off_legacy_defaults(memories, today, contested)
             marked_stale: list[str] = []
             keep: list[Memory] = []
             move: list[Memory] = []
@@ -427,24 +431,55 @@ class MarkdownStore(Store):
                 self._save(new)
             return {"updated": updated, "count": len(updated)}
 
-    def extend_legacy_decay(self, *, today: dt.date | None = None, dry_run: bool = False) -> dict:
+    def extend_legacy_decay(
+        self,
+        *,
+        today: dt.date | None = None,
+        dry_run: bool = False,
+        contested: Contested | None = None,
+    ) -> dict:
         """Move facts on the old default horizon to the current one.
 
-        A fact only the old default had made stale returns to recall. A horizon set
-        by hand to the old default's value moves too, so this is a one-off and no
-        sweep runs it. Archives nothing.
+        A fact only the old default had made stale returns to recall. One that was
+        filed as superseded, or that ``contested`` finds in dispute with a promoted
+        fact, is held instead: left as it was, for review. A horizon set by hand to
+        the old default's value moves too, so this is a one-off and no sweep runs
+        it. Archives nothing.
         """
         today = today or dt.date.today()
         with store_lock(self.root):
             memories = self._load()
-            moved = [_off_legacy_default(m, today) for m in memories]
-            updated = [m.id for m in memories if m.decay == LEGACY_DEFAULT_DECAY]
-            restored = [
-                new.id for old, new in zip(memories, moved, strict=True) if old.status != new.status
-            ]
+            moved, held = self._off_legacy_defaults(memories, today, contested)
+            pairs = list(zip(memories, moved, strict=True))
+            updated = [old.id for old, new in pairs if old.decay != new.decay]
+            restored = [old.id for old, new in pairs if old.status != new.status]
             if updated and not dry_run:
                 self._save(moved)
-            return {"updated": updated, "restored": restored, "count": len(updated)}
+            return {"updated": updated, "restored": restored, "held": held, "count": len(updated)}
+
+    def _off_legacy_defaults(
+        self, memories: list[Memory], today: dt.date, contested: Contested | None
+    ) -> tuple[list[Memory], list[str]]:
+        """Every fact as the horizon step leaves it, and the ids it holds back."""
+        promoted = [m for m in memories if m.status == Status.promoted]
+        after: list[Memory] = []
+        held: list[str] = []
+        for memory in memories:
+            moved = _off_legacy_default(memory, today)
+            if moved.status != memory.status and (
+                self._filed_as_superseded(memory)
+                or (contested is not None and contested(memory, promoted))
+            ):
+                held.append(memory.id)
+                moved = memory
+            after.append(moved)
+        return after, held
+
+    def _filed_as_superseded(self, memory: Memory) -> bool:
+        if memory.superseded_by:
+            return True
+        reason = (self.queue_get(memory.id) or {}).get("reason", "")
+        return _SUPERSEDE_REASON.match(reason) is not None
 
     def reconcile_queue(self, *, dry_run: bool = False) -> dict:
         """Resolve every envelope the registry has moved past.

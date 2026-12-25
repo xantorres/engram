@@ -614,3 +614,14 @@ def test_the_model_can_retire_a_pair_the_lexical_rules_cleared(tmp_path):
     )
     assert verdict.ids == (old.id,)
     assert store.get(old.id).status == Status.superseded
+
+
+def test_a_fact_is_contested_whichever_side_would_retire_the_other():
+    old = _promoted(OLD_PRIMARY, kind=Kind.tooling)
+    new = _promoted(NEW_PRIMARY, kind=Kind.tooling)
+    unrelated = _promoted("prefers pnpm", kind=Kind.tooling)
+    old.id, new.id, unrelated.id = "mem-1", "mem-2", "mem-3"
+
+    assert supersede.contested(old, [new, unrelated])
+    assert supersede.contested(new, [old, unrelated])
+    assert not supersede.contested(unrelated, [old, new])
