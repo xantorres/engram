@@ -516,15 +516,42 @@ def test_a_name_inside_a_code_span_can_still_be_reported_gone():
 @pytest.mark.parametrize(
     "report",
     [
-        "The user tried the tablefmt skill, which was removed in March.",
-        "The user tried tablefmt, which is no longer installed.",
-        "The user tried tablefmt, but it was removed.",
-        "The user tried tablefmt, and later uninstalled it.",
-        "The tablefmt skill, once popular, was dropped.",
-        "The tablefmt skill, added last spring, has since been removed.",
+        "The user tried tablefmt. It's no longer installed.",
+        "The user tried tablefmt. It's been removed.",
+        "The user tried tablefmt and fdfind. They're gone.",
+        "The user tried tablefmt and fdfind. All of them were removed.",
+        "The user tried tablefmt and fdfind. The user removed both of them.",
     ],
 )
-def test_a_removal_reaches_the_clause_before_for_what_it_leaves_unnamed(report):
+def test_a_contracted_or_quantified_pronoun_reaches_the_sentence_before(report):
+    assert supersede.contradicts(report, TABLEFMT_IN_USE) is not None
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        "The user drafts in Globex Desktop, which no longer requires a login.",
+        "The user drafts in Globex Desktop, and it is no longer slow.",
+        "The user drafts in Globex Desktop, unless it is no longer available.",
+        "The user installed the acme plugin for Globex Desktop, but it was removed.",
+        "The acme plugin, a bridge to Globex Desktop, was removed.",
+        "The user drafts in Globex Desktop with acme plugins, but the plugins were removed.",
+    ],
+)
+def test_a_removal_after_a_comma_does_not_reach_back_into_its_sentence(report):
+    assert supersede.contradicts(report, GLOBEX_SYNC) is None
+
+
+@pytest.mark.xfail(strict=True, reason="a pronoun after a comma has more than one candidate")
+@pytest.mark.parametrize(
+    "report",
+    [
+        "The user tried the tablefmt skill, which was removed in March.",
+        "The user tried tablefmt, but it was removed.",
+        "The tablefmt skill, once popular, was dropped.",
+    ],
+)
+def test_a_removal_after_a_comma_finds_its_subject_earlier_in_the_sentence(report):
     assert supersede.contradicts(report, TABLEFMT_IN_USE) is not None
 
 

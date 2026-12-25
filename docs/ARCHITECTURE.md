@@ -41,10 +41,10 @@ capture/ extract/ <- active remember + transcript harvest; pluggable extractor L
   clause that makes the claim and needs a shared *subject*, not a shared frame
   word. A removal is read inside its own sentence: in a relative clause ("a
   host that no longer exists") it speaks only for the noun phrase that clause
-  describes, and one that leaves its subject unnamed ("it was removed") takes
-  it from the words just before. Quoted as code (`@deprecated`) it names a tag
-  and reports nothing gone. Where wording cannot settle what is gone, the
-  older fact stands.
+  describes, and one that opens a sentence without naming its subject ("It was
+  removed") speaks for everything the sentence before names. After a comma it
+  reaches back for nothing. Quoted as code (`@deprecated`) it names a tag and
+  reports nothing gone.
   Capture only ever proposes — promotion applies — and a single fact may
   retire at most `MAX_SUPERSEDES` others; anything larger is held back for
   `health.doctor` to report. Every retirement records its superseder, when and

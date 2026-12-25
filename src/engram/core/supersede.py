@@ -21,9 +21,10 @@ Three signals are treated as contradiction, all deliberately narrow:
 Each is read against the clause that makes the claim, and only counts when both
 facts name the same subject - the words a personal store is *framed* in ("the
 user prefers...") are shared by everything and prove nothing. A removal reaches
-past its clause only for what it leaves unnamed ("it", "which", "the skill"),
-and where wording cannot settle whose pronoun or which noun, it retires nothing:
-a stale fact left standing costs less than a true one pulled from recall.
+past its clause only when it opens a sentence without naming what is gone ("It
+was removed", "The skill was removed"), and then speaks for the sentence before.
+After a comma, where an "it" could be several things, it retires nothing: a
+stale fact left standing costs less than a true one pulled from recall.
 
 Anything subtler is left alone. A false contradiction pulls a true fact out of
 recall, so three things bound the damage:
@@ -111,17 +112,18 @@ _DETERMINER = re.compile(
     r"|my|your|its|their|his|her|our)\b"
 )
 
-# A removal that does not name its subject leaves that to the words before it:
-# "It was removed", ", was removed", "The skill was removed" once a skill is introduced.
+# A removal that does not name its subject leaves that to the sentence before it:
+# "It was removed", "It's gone", "The skill was removed" once a skill is introduced.
 _BACKWARD_SUBJECT = re.compile(
-    r"(?i)(?:\b(?:it|they|these|those)\s+|^\s*(?:this|both)\s+"
+    r"(?i)(?:\b(?:it|they|them|these|those)(?:['\u2019](?:s|re))?\s+|^\s*(?:this|both)\s+"
     r"|\b(?:the|this|that|these|those)\s+(?P<noun>\w+)\s+"
     rf"|^\s*(?:(?:and|but|or|then)\s+)?(?=.*\b(?:{_BE})\b))(?P<run>{_FILLER})$"
 )
 _NOT_A_VERB = r"because|since|when|after|before|as|and|but|so|if|while|until|once|though"
+_PRONOUN = r"(?:(?:all|both|each)\s+of\s+)?(?:it|them)"
 _BACKWARD_OBJECT = {
-    "act": re.compile(r"(?i)\s+(?:it|them)\b"),
-    "open": re.compile(rf"(?i)\s+(?!(?:{_NOT_A_VERB})\b)\w+\s+(?:it|them)\b"),
+    "act": re.compile(rf"(?i)\s+{_PRONOUN}\b"),
+    "open": re.compile(rf"(?i)\s+(?!(?:{_NOT_A_VERB})\b)\w+\s+{_PRONOUN}\b"),
 }
 _COORDINATED = re.compile(rf"(?i)\s*(?:and|or|then)\s+{_FILLER}")
 
@@ -159,11 +161,12 @@ def _prose(text: str) -> str:
 def _removal_clauses(text: str) -> list[tuple[str, str]]:
     """Each clause reporting a removal, beside the words it can refer back to.
 
-    Those are the clauses before it in its sentence, or else the sentence before.
+    Only a clause that opens its sentence has any: the sentence before. After a
+    comma an "it" could be several things, so nothing is offered.
     """
     sentences = [_CLAUSE.split(sentence) for sentence in _SENTENCE_END.split(_prose(text))]
     return [
-        (clause, " ".join(clauses[:k] if k else sentences[n - 1] if n else []))
+        (clause, " ".join(sentences[n - 1]) if n and not k else "")
         for n, clauses in enumerate(sentences)
         for k, clause in enumerate(clauses)
         if _REMOVAL.search(clause)
@@ -227,7 +230,7 @@ def _described(removal: _Removal, earlier: str) -> str | None:
     """What a removal inside a relative clause speaks for, or ``None`` outside one.
 
     "A script that removed X" reports X gone; any other wording reports the noun
-    phrase the clause describes, which a clause opening on "which" finds in
+    phrase the clause describes, which a sentence opening on "That" finds in
     ``earlier``.
     """
     relative = _RELATIVE.search(removal.before)
