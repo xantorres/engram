@@ -143,6 +143,44 @@ def test_two_preferences_need_a_shared_subject_to_claim_one_role():
     )
 
 
+def test_a_marker_fused_into_a_compound_limits_a_scope_and_claims_no_role():
+    """Two standing rules about different regions; "only" belongs to the region."""
+    first = "User has a standing rule to skip UK-only remote roles."
+    second = "User has a standing rule to ignore US-only job listings."
+    assert supersede.contradicts(first, second) is None
+    assert supersede.contradicts(second, first) is None
+
+
+def test_a_marker_standing_alone_still_claims_the_role():
+    assert (
+        supersede.contradicts(
+            "Yarn is the only package manager the user allows in new repos.",
+            "The user's only package manager is pnpm.",
+        )
+        is not None
+    )
+
+
+def test_an_emphatic_only_still_claims_the_role():
+    assert (
+        supersede.contradicts(
+            "Yarn is the one-and-only package manager the user allows in new repos.",
+            "The user's only package manager is pnpm.",
+        )
+        is not None
+    )
+
+
+def test_a_role_word_hyphenated_onto_another_word_still_claims_the_role():
+    assert (
+        supersede.contradicts(
+            "The now-default package manager is pnpm.",
+            "The user's default package manager is yarn.",
+        )
+        is not None
+    )
+
+
 def test_an_exclusive_claim_said_of_it_reaches_the_sentence_before():
     assert (
         supersede.contradicts(
@@ -150,6 +188,18 @@ def test_an_exclusive_claim_said_of_it_reaches_the_sentence_before():
             "Codegraph is the primary tool the user runs to index repositories.",
         )
         is not None
+    )
+
+
+@pytest.mark.xfail(strict=True, reason="lexical rules cannot tell one holder from two")
+def test_one_holder_described_twice_does_not_dispute_the_role_with_itself():
+    assert (
+        supersede.contradicts(
+            "User previously worked as the sole backend engineer on a booking product "
+            "for ferry operators.",
+            "User previously worked as the sole backend engineer on a platform for twenty months.",
+        )
+        is None
     )
 
 

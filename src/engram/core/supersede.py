@@ -66,9 +66,10 @@ MAX_SUPERSEDES = 3
 # constraint has no business retiring a preference.
 _INTERCHANGEABLE = frozenset({Kind.tooling, Kind.infra})
 
-# Words that assert a role only one filler can occupy at a time.
+# Words that assert a role only one filler can occupy at a time. Closing a
+# compound ("read-only"), "only" limits a scope; in "one-and-only" it still claims.
 _EXCLUSIVE = re.compile(
-    r"(?i)\b(?:primary|sole|only|main|default|preferred|current|currently"
+    r"(?i)\b(?:primary|sole|(?:(?<!-)|(?<=\band-))only|main|default|preferred|current|currently"
     r"|replaces?|replaced|replacing|supersedes?|instead)\b"
 )
 
